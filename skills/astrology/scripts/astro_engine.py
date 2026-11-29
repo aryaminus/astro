@@ -2260,32 +2260,75 @@ def varga_chart(jd, varga, lat=0, lng=0, time_known=True):
     info = varga_info[v]
     d = info["divisions"]
     pada_arc = 30.0 / d
-    elements = ["Fire", "Earth", "Air", "Water"]
-    element_starts = {"Fire": "Aries", "Earth": "Capricorn", "Air": "Libra", "Water": "Cancer"}
-    sign_idx_map = {s: i for i, s in enumerate(SIGNS)}
+
+    def _parashari_varga_sign(sid_lon):
+        sign_idx = int(sid_lon // 30) % 12
+        deg_in_sign = sid_lon % 30.0
+        is_odd = (sign_idx % 2 == 0)
+        part = min(int(deg_in_sign / pada_arc), d - 1)
+        sub_deg = (deg_in_sign - part * pada_arc) * d
+
+        if v == "D2":
+            v_idx = (4 if part == 0 else 3) if is_odd else (3 if part == 0 else 4)
+        elif v == "D3":
+            v_idx = (sign_idx + part * 4) % 12
+        elif v == "D4":
+            v_idx = (sign_idx + part * 3) % 12
+        elif v == "D7":
+            start = sign_idx if is_odd else (sign_idx + 6) % 12
+            v_idx = (start + part) % 12
+        elif v == "D10":
+            start = sign_idx if is_odd else (sign_idx + 8) % 12
+            v_idx = (start + part) % 12
+        elif v == "D12":
+            v_idx = (sign_idx + part) % 12
+        elif v == "D16":
+            start = [0, 4, 8][sign_idx % 3]
+            v_idx = (start + part) % 12
+        elif v == "D20":
+            start = [0, 8, 4][sign_idx % 3]
+            v_idx = (start + part) % 12
+        elif v == "D24":
+            start = 4 if is_odd else 3
+            v_idx = (start + part) % 12
+        elif v == "D30":
+            if is_odd:
+                if deg_in_sign < 5:    v_idx, sub_deg = 0, (deg_in_sign / 5.0) * 30.0
+                elif deg_in_sign < 10: v_idx, sub_deg = 10, ((deg_in_sign - 5.0) / 5.0) * 30.0
+                elif deg_in_sign < 18: v_idx, sub_deg = 8, ((deg_in_sign - 10.0) / 8.0) * 30.0
+                elif deg_in_sign < 25: v_idx, sub_deg = 2, ((deg_in_sign - 18.0) / 7.0) * 30.0
+                else:                  v_idx, sub_deg = 6, ((deg_in_sign - 25.0) / 5.0) * 30.0
+            else:
+                if deg_in_sign < 5:    v_idx, sub_deg = 1, (deg_in_sign / 5.0) * 30.0
+                elif deg_in_sign < 12: v_idx, sub_deg = 5, ((deg_in_sign - 5.0) / 7.0) * 30.0
+                elif deg_in_sign < 20: v_idx, sub_deg = 11, ((deg_in_sign - 12.0) / 8.0) * 30.0
+                elif deg_in_sign < 25: v_idx, sub_deg = 9, ((deg_in_sign - 20.0) / 5.0) * 30.0
+                else:                  v_idx, sub_deg = 7, ((deg_in_sign - 25.0) / 5.0) * 30.0
+        elif v == "D40":
+            start = 0 if is_odd else 6
+            v_idx = (start + part) % 12
+        elif v == "D45":
+            start = [0, 4, 8][sign_idx % 3]
+            v_idx = (start + part) % 12
+        elif v == "D60":
+            v_idx = (sign_idx + part) % 12
+        else:
+            v_idx = (sign_idx + part) % 12
+        return v_idx, sub_deg
+
+    varga_asc_idx, _ = _parashari_varga_sign(asc_lon)
+    varga_asc_sign = SIGNS[varga_asc_idx]
 
     varga_lons = {}
     names = ["Sun","Moon","Mercury","Venus","Mars","Jupiter","Saturn","North Node","South Node"]
     for nm in names:
         sid_lon = norm360(lons[nm] - ayan)
-        sign_idx = int(sid_lon // 30)
-        deg_in_sign = sid_lon % 30
-        pada = int(deg_in_sign / pada_arc)
-        elem_idx = sign_idx % 4
-        elem = elements[elem_idx]
-        base_sign_idx = sign_idx_map[element_starts[elem]]
-        varga_sign_idx = (base_sign_idx + pada) % 12
-        varga_lon = varga_sign_idx * 30 + (deg_in_sign % pada_arc)
+        varga_sign_idx, sub_deg = _parashari_varga_sign(sid_lon)
+        varga_lon = varga_sign_idx * 30.0 + sub_deg
         sign = SIGNS[varga_sign_idx]
+        house = (varga_sign_idx - varga_asc_idx) % 12 + 1
         varga_lons[nm] = {"longitude": round(varga_lon, 3), "sign": sign,
-                          "degree_in_sign": round(deg_in_sign % pada_arc, 2)}
-
-    asc_pada = int((asc_lon % 30) / pada_arc)
-    asc_elem_idx = int(asc_lon // 30) % 4
-    asc_elem = elements[asc_elem_idx]
-    asc_base = sign_idx_map[element_starts[asc_elem]]
-    varga_asc_idx = (asc_base + asc_pada) % 12
-    varga_asc_sign = SIGNS[varga_asc_idx]
+                          "degree_in_sign": round(sub_deg, 2), "house": house}
 
     return {"system": f"Varga {v} ({info['name']})",
             "note": info["meaning"],
